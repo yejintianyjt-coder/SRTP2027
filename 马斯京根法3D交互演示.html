@@ -1,0 +1,2004 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>马斯京根法（Muskingum）三维水力学实验室</title>
+  <style>
+    :root {
+      --bg: #070d19;
+      --panel: rgba(13, 22, 40, 0.84);
+      --panel-solid: #0f192d;
+      --border: rgba(148, 163, 184, 0.22);
+      --border-strong: rgba(56, 189, 248, 0.42);
+      --fg: #e2e8f0;
+      --muted: #94a3b8;
+      --cyan: #22d3ee;
+      --amber: #f59e0b;
+      --coral: #fb7185;
+      --red: #ef4444;
+      --green: #34d399;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 42% 38%, #0f1d36 0%, #070d19 72%);
+      color: var(--fg);
+      font-family: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 13px;
+      user-select: none;
+    }
+
+    #glCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: grab;
+    }
+
+    #glCanvas:active {
+      cursor: grabbing;
+    }
+
+    #labelsLayer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 5;
+    }
+
+    .callout {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(7, 13, 25, 0.82);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      font-size: 12px;
+      line-height: 1.3;
+      white-space: nowrap;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      transition: opacity 0.15s ease;
+    }
+
+    .callout .sub {
+      color: var(--muted);
+      font-size: 11px;
+      display: block;
+    }
+
+    .glass {
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .top-bar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 364px;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .top-bar.full-width {
+      right: 54px;
+    }
+
+    .top-group {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 11px;
+      border-radius: 10px;
+    }
+
+    .brand-title {
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.3px;
+      color: #f8fafc;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: 6px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.72);
+      color: var(--fg);
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      border-color: var(--border-strong);
+      background: rgba(30, 58, 95, 0.75);
+    }
+
+    .btn.active {
+      background: rgba(34, 211, 238, 0.18);
+      border-color: var(--cyan);
+      color: #67e8f9;
+      font-weight: 600;
+    }
+
+    .btn.amber-active {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: var(--amber);
+      color: #fcd34d;
+      font-weight: 600;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #06b6d4);
+      border-color: rgba(103, 232, 249, 0.55);
+      color: #041220;
+      font-weight: 700;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.1);
+      background: linear-gradient(135deg, #0ea5e9, #22d3ee);
+    }
+
+    .side-panel {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      bottom: 224px;
+      width: 340px;
+      z-index: 25;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: transform 0.22s ease;
+    }
+
+    .side-panel.collapsed {
+      transform: translateX(356px);
+    }
+
+    .side-panel.bottom-collapsed {
+      bottom: 58px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 13px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .panel-body {
+      padding: 10px 13px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+    }
+
+    .side-toggle-fab {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 30;
+      display: none;
+    }
+
+    .side-toggle-fab.visible {
+      display: block;
+    }
+
+    .sec-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .inflow-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .slider-item {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--cyan);
+      cursor: pointer;
+      height: 5px;
+    }
+
+    .card-box {
+      border: 1px solid var(--border);
+      background: rgba(7, 13, 25, 0.55);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+    }
+
+    .coef-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .stat-cell {
+      border: 1px solid var(--border);
+      background: rgba(15, 25, 45, 0.72);
+      border-radius: 6px;
+      padding: 5px 8px;
+    }
+
+    .stat-cell .k {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .stat-cell .v {
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .bottom-dock {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      height: 202px;
+      z-index: 22;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: height 0.2s ease;
+    }
+
+    .bottom-dock.collapsed {
+      height: 40px;
+    }
+
+    .transport-bar {
+      height: 40px;
+      min-height: 40px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .charts-row {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.28fr 1fr;
+      gap: 10px;
+      padding: 8px 12px;
+      min-height: 0;
+    }
+
+    .chart-wrap {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      position: relative;
+    }
+
+    .chart-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 4px;
+      gap: 8px;
+    }
+
+    .chart-canvas {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      display: block;
+      border-radius: 6px;
+      background: rgba(7, 13, 25, 0.5);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    .hint-pill {
+      position: fixed;
+      left: 12px;
+      bottom: 222px;
+      z-index: 15;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .hint-pill.bottom-collapsed {
+      bottom: 60px;
+    }
+
+    @media (max-width: 960px) {
+      .top-bar { right: 12px; }
+      .side-panel { width: 300px; }
+      .charts-row { grid-template-columns: 1fr; }
+      .bottom-dock { height: 240px; }
+      .side-panel { bottom: 260px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="glCanvas"></canvas>
+  <div id="labelsLayer">
+    <div id="lblIn" class="callout" style="border-color: rgba(245,158,11,0.55);">
+      <span style="color: var(--amber); font-weight:700;">上游断面 q_in</span>
+      <span id="lblInVal" class="sub mono">--</span>
+    </div>
+    <div id="lblOut" class="callout" style="border-color: rgba(34,211,238,0.55);">
+      <span style="color: var(--cyan); font-weight:700;">下游断面 q_out</span>
+      <span id="lblOutVal" class="sub mono">--</span>
+    </div>
+    <div id="lblPrism" class="callout" style="border-color: rgba(34,211,238,0.45);">
+      <span style="color: #67e8f9; font-weight:700;">槽蓄 Prism</span>
+      <span id="lblPrismVal" class="sub mono">--</span>
+    </div>
+    <div id="lblWedge" class="callout" style="border-color: rgba(245,158,11,0.6);">
+      <span id="lblWedgeTitle" style="color: var(--amber); font-weight:700;">+正楔蓄 Wedge</span>
+      <span id="lblWedgeVal" class="sub mono">--</span>
+    </div>
+  </div>
+
+  <!-- 顶部浮动工具栏 -->
+  <div id="topBar" class="top-bar">
+    <div class="top-group glass">
+      <span class="brand-title">马斯京根法 3D 水力学实验室</span>
+      <span class="brand-sub">SWAT 河道洪水演进（槽蓄 + 楔蓄三维分解）</span>
+    </div>
+    <div class="top-group glass">
+      <button class="btn active" data-cam="iso">全景视角</button>
+      <button class="btn" data-cam="side">玻璃侧剖</button>
+      <button class="btn" data-cam="front">上游纵览</button>
+      <button class="btn" data-cam="top">俯视平面</button>
+    </div>
+    <div class="top-group glass">
+      <button id="togCutaway" class="btn active">剖切玻璃槽</button>
+      <button id="togExplode" class="btn">炸开分离楔蓄</button>
+      <button id="togCurtain" class="btn active">3D 悬浮过程线墙</button>
+      <button id="togParticles" class="btn active">水流粒子</button>
+    </div>
+  </div>
+
+  <button id="openSideBtn" class="btn glass side-toggle-fab">展开参数面板</button>
+
+  <!-- 右侧参数与诊断面板 -->
+  <aside id="sidePanel" class="side-panel glass">
+    <div class="panel-header">
+      <span>参数控制与实时诊断</span>
+      <button id="closeSideBtn" class="btn" style="padding:2px 8px;">收起</button>
+    </div>
+    <div class="panel-body">
+      <div>
+        <div class="sec-title"><span>典型水文教学预设</span></div>
+        <div class="preset-grid">
+          <button class="btn active" data-preset="natural">天然河道（稳态）</button>
+          <button class="btn" data-preset="reservoir">水库强削峰 (X=0)</button>
+          <button class="btn" data-preset="translate">刚体平移 (X=0.5)</button>
+          <button class="btn" data-preset="unstable">数值失稳 (C1&lt;0)</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-title"><span>上游入流洪水过程</span></div>
+        <div class="inflow-row">
+          <button class="btn active" data-inflow="single">单峰暴雨</button>
+          <button class="btn" data-inflow="double">双峰连续</button>
+          <button class="btn" data-inflow="flash">骤发山洪</button>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <div class="slider-item">
+          <div class="slider-head">
+            <span>蓄量时间常数 <code class="mono" style="color:var(--cyan);">K</code></span>
+            <span id="kVal" class="mono">12 h</span>
+          </div>
+          <input id="kSlider" type="range" min="4" max="48" step="1" value="12" />
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-head">
+            <span>流量比重因子 <code class="mono" style="color:var(--amber);">X</code>（楔蓄权重）</span>
+            <span id="xVal" class="mono">0.20</span>
+          </div>
+          <input id="xSlider" type="range" min="0" max="0.50" step="0.02" value="0.20" />
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-head">
+            <span>计算步长 <code class="mono">Δt</code></span>
+            <span id="dtVal" class="mono">6 h</span>
+          </div>
+          <input id="dtSlider" type="range" min="2" max="24" step="2" value="6" />
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-head">
+            <span>梯形河道边坡比 <code class="mono">z_ch</code>（1:z）</span>
+            <span id="zVal" class="mono">2.0</span>
+          </div>
+          <input id="zSlider" type="range" min="0" max="4.0" step="0.2" value="2.0" />
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-head">
+            <span>水体透视透明度</span>
+            <span id="alphaVal" class="mono">50%</span>
+          </div>
+          <input id="alphaSlider" type="range" min="20" max="85" step="5" value="50" />
+        </div>
+      </div>
+
+      <!-- 系数与稳定性 -->
+      <div class="card-box">
+        <div class="sec-title" style="margin-bottom:0;">
+          <span>马斯京根递推系数</span>
+          <span class="mono" style="color:var(--muted);">ΣC = 1.000</span>
+        </div>
+        <div class="coef-row mono">
+          <span id="c1Txt">C1 = --</span>
+          <span id="c2Txt">C2 = --</span>
+          <span id="c3Txt">C3 = --</span>
+        </div>
+        <div id="stabMsg" style="line-height:1.4; font-weight:600;">--</div>
+      </div>
+
+      <!-- 3D 体积分解与全局指标 -->
+      <div class="stat-grid">
+        <div class="stat-cell">
+          <div class="k">槽蓄 V_prism = K·q_out</div>
+          <div id="vPrismOut" class="v mono" style="color:var(--cyan);">--</div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">楔蓄 V_wedge = KX(q_in-q_out)</div>
+          <div id="vWedgeOut" class="v mono" style="color:var(--amber);">--</div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">河段总蓄量 V_total</div>
+          <div id="vTotalOut" class="v mono">--</div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">水量守恒比 (出/入)</div>
+          <div id="massBalOut" class="v mono" style="color:var(--green);">--</div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">洪峰削减率</div>
+          <div id="attenOut" class="v mono">--</div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">洪峰传播延时</div>
+          <div id="delayOut" class="v mono">--</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div id="orbitHint" class="hint-pill glass">
+    操作提示：左键拖拽旋转 3D 视角 · 滚轮缩放 · 右键/Shift 拖拽平移 · 点击底部过程线切换时刻
+  </div>
+
+  <!-- 底部时间轴 + 双科学绘图区 -->
+  <section id="bottomDock" class="bottom-dock glass">
+    <div class="transport-bar">
+      <button id="playBtn" class="btn btn-primary">播放演进</button>
+      <button id="stepBackBtn" class="btn" title="后退一步">◀ 上一步</button>
+      <button id="stepFwdBtn" class="btn" title="前进一步">下一步 ▶</button>
+      <button id="speedBtn" class="btn mono" title="切换播放速度">1.0x</button>
+      <span id="timeReadout" class="mono" style="min-width:138px; color:var(--cyan); font-weight:700;">t = 18.0 / 120 h</span>
+      <input id="timeScrubber" type="range" min="0" max="120" step="0.5" value="18" style="flex:1;" />
+      <label style="display:flex; align-items:center; gap:5px; cursor:pointer; white-space:nowrap;">
+        <input id="refX0Chk" type="checkbox" style="accent-color:var(--muted); cursor:pointer;" />
+        <span style="color:var(--muted);">叠加 X=0 纯水库参考线</span>
+      </label>
+      <button id="toggleBottomBtn" class="btn" style="padding:2px 8px;">收起图表</button>
+    </div>
+
+    <div class="charts-row">
+      <div class="chart-wrap">
+        <div class="chart-head">
+          <span style="font-weight:600;">① 洪水演进过程线（点击或拖拽切换时刻）</span>
+          <span class="mono" style="font-size:11px; color:var(--muted);">
+            <span style="color:var(--amber);">--- q_in</span> &nbsp;
+            <span style="color:var(--cyan);">━━ q_out</span>
+          </span>
+        </div>
+        <canvas id="hydroCanvas" class="chart-canvas" style="cursor:crosshair;"></canvas>
+      </div>
+      <div class="chart-wrap">
+        <div class="chart-head">
+          <span style="font-weight:600;">② 蓄量–流量“绳套”曲线（Storage–Discharge Loop）</span>
+          <span class="mono" style="font-size:11px; color:var(--muted);">
+            <span style="color:var(--amber);">● 涨水/落水绳套 V(q_out)</span> &nbsp;
+            <span style="color:var(--cyan);">━━ V vs [Xq_in+(1-X)q_out]</span>
+          </span>
+        </div>
+        <canvas id="loopCanvas" class="chart-canvas"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    "use strict";
+
+    // =========================================================================
+    // 1. 数学与马斯京根水文引擎
+    // =========================================================================
+    const T_MAX = 120;
+    const REACH_X0 = -12;
+    const REACH_X1 = 12;
+    const BED_Y0 = 1.8;
+    const BED_Y1 = -1.2;
+    const W_BTM = 3.2;
+    const H_MAX = 4.7;
+
+    const state = {
+      K: 12,
+      X: 0.20,
+      dt: 6,
+      zCh: 2.0,
+      waterAlpha: 0.50,
+      inflowType: "single",
+      showRefX0: false,
+      curTime: 18,
+      playing: false,
+      speed: 1.0,
+      cutaway: true,
+      exploded: false,
+      explodeFactor: 0.0,
+      showCurtain: true,
+      showParticles: true,
+      series: [],
+      refX0Series: [],
+      c1: 0, c2: 0, c3: 0,
+      meshDirty: true,
+      waterDirty: true
+    };
+
+    const PRESETS = {
+      natural:   { K: 12, X: 0.20, dt: 6,  zCh: 2.0, inflow: "single", time: 18 },
+      reservoir: { K: 18, X: 0.00, dt: 6,  zCh: 2.0, inflow: "single", time: 24 },
+      translate: { K: 12, X: 0.50, dt: 12, zCh: 1.4, inflow: "single", time: 24 },
+      unstable:  { K: 24, X: 0.36, dt: 6,  zCh: 2.0, inflow: "flash",  time: 18 }
+    };
+
+    function inflowAt(t, type) {
+      if (t <= 0) return 20;
+      if (type === "single") {
+        const r = t / 24;
+        return 20 + 200 * Math.pow(r, 3) * Math.exp(3 * (1 - r));
+      }
+      if (type === "double") {
+        const r1 = t / 20;
+        const r2 = t / 58;
+        const p1 = 155 * Math.pow(r1, 3.2) * Math.exp(3.2 * (1 - r1));
+        const p2 = 195 * Math.pow(r2, 4.0) * Math.exp(4.0 * (1 - r2));
+        return 20 + p1 + p2;
+      }
+      // 骤发山洪
+      const r = t / 13;
+      return 20 + 240 * Math.pow(r, 4.2) * Math.exp(4.2 * (1 - r));
+    }
+
+    function solveMuskingum(K, X, dt, inflowType) {
+      const denom = 2 * K * (1 - X) + dt;
+      const c1 = (dt - 2 * K * X) / denom;
+      const c2 = (dt + 2 * K * X) / denom;
+      const c3 = (2 * K * (1 - X) - dt) / denom;
+      const pts = [];
+      for (let t = 0; t <= T_MAX + 1e-6; t += dt) {
+        const tt = Math.min(T_MAX, Math.round(t * 100) / 100);
+        const qin = inflowAt(tt, inflowType);
+        let qout = qin;
+        if (pts.length > 0) {
+          const prev = pts[pts.length - 1];
+          qout = c1 * qin + c2 * prev.qin + c3 * prev.qout;
+        }
+        const vPrism = 0.36 * K * qout;
+        const vWedge = 0.36 * K * X * (qin - qout);
+        const vTotal = vPrism + vWedge;
+        const qWeighted = X * qin + (1 - X) * qout;
+        pts.push({ t: tt, qin, qout, vPrism, vWedge, vTotal, qWeighted });
+      }
+      return { pts, c1, c2, c3 };
+    }
+
+    function sampleAtTime(t) {
+      const arr = state.series;
+      if (!arr.length) return { t: 0, qin: 20, qout: 20, vPrism: 0, vWedge: 0, vTotal: 0, qWeighted: 20 };
+      if (t <= arr[0].t) return arr[0];
+      if (t >= arr[arr.length - 1].t) return arr[arr.length - 1];
+      for (let i = 0; i < arr.length - 1; i++) {
+        const a = arr[i];
+        const b = arr[i + 1];
+        if (t >= a.t && t <= b.t) {
+          const u = (t - a.t) / Math.max(1e-6, b.t - a.t);
+          const lerp = (va, vb) => va + (vb - va) * u;
+          return {
+            t,
+            qin: lerp(a.qin, b.qin),
+            qout: lerp(a.qout, b.qout),
+            vPrism: lerp(a.vPrism, b.vPrism),
+            vWedge: lerp(a.vWedge, b.vWedge),
+            vTotal: lerp(a.vTotal, b.vTotal),
+            qWeighted: lerp(a.qWeighted, b.qWeighted)
+          };
+        }
+      }
+      return arr[arr.length - 1];
+    }
+
+    function qToDepth(q) {
+      const qClamped = Math.max(-35, Math.min(290, q));
+      return Math.max(0.22, 0.42 + (qClamped / 260) * 3.55);
+    }
+
+    function bedYAt(x) {
+      const u = (x - REACH_X0) / (REACH_X1 - REACH_X0);
+      return BED_Y0 + (BED_Y1 - BED_Y0) * u;
+    }
+
+    // =========================================================================
+    // 2. 轻量矩阵库 & 轨道相机
+    // =========================================================================
+    const mat4 = {
+      create() { return new Float32Array(16); },
+      perspective(out, fovy, aspect, near, far) {
+        const f = 1.0 / Math.tan(fovy / 2);
+        const nf = 1 / (near - far);
+        out.fill(0);
+        out[0] = f / aspect;
+        out[5] = f;
+        out[10] = (far + near) * nf;
+        out[11] = -1;
+        out[14] = 2 * far * near * nf;
+        return out;
+      },
+      lookAt(out, eye, center, up) {
+        let x0, x1, x2, y0, y1, y2, z0, z1, z2, len;
+        z0 = eye[0] - center[0]; z1 = eye[1] - center[1]; z2 = eye[2] - center[2];
+        len = Math.hypot(z0, z1, z2) || 1;
+        z0 /= len; z1 /= len; z2 /= len;
+        x0 = up[1] * z2 - up[2] * z1;
+        x1 = up[2] * z0 - up[0] * z2;
+        x2 = up[0] * z1 - up[1] * z0;
+        len = Math.hypot(x0, x1, x2);
+        if (!len) { x0 = 0; x1 = 0; x2 = 0; } else { x0 /= len; x1 /= len; x2 /= len; }
+        y0 = z1 * x2 - z2 * x1;
+        y1 = z2 * x0 - z0 * x2;
+        y2 = z0 * x1 - z1 * x0;
+        out[0] = x0; out[1] = y0; out[2] = z0; out[3] = 0;
+        out[4] = x1; out[5] = y1; out[6] = z1; out[7] = 0;
+        out[8] = x2; out[9] = y2; out[10] = z2; out[11] = 0;
+        out[12] = -(x0 * eye[0] + x1 * eye[1] + x2 * eye[2]);
+        out[13] = -(y0 * eye[0] + y1 * eye[1] + y2 * eye[2]);
+        out[14] = -(z0 * eye[0] + z1 * eye[1] + z2 * eye[2]);
+        out[15] = 1;
+        return out;
+      },
+      multiply(out, a, b) {
+        for (let col = 0; col < 4; col++) {
+          const b0 = b[col * 4], b1 = b[col * 4 + 1], b2 = b[col * 4 + 2], b3 = b[col * 4 + 3];
+          out[col * 4]     = a[0] * b0 + a[4] * b1 + a[8]  * b2 + a[12] * b3;
+          out[col * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9]  * b2 + a[13] * b3;
+          out[col * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
+          out[col * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
+        }
+        return out;
+      }
+    };
+
+    const cam = {
+      yaw: 0.42, pitch: 0.44, dist: 31.5, tx: 0.8, ty: 1.0, tz: 0.0,
+      targetYaw: 0.42, targetPitch: 0.44, targetDist: 31.5, targetTx: 0.8, targetTy: 1.0, targetTz: 0.0,
+      eye: [0, 0, 30],
+      proj: mat4.create(),
+      view: mat4.create(),
+      vp: mat4.create()
+    };
+
+    const CAM_VIEWS = {
+      iso:   { yaw: 0.42, pitch: 0.44, dist: 31.5, tx: 0.8, ty: 1.0, tz: 0.0 },
+      side:  { yaw: 0.02, pitch: 0.14, dist: 28.0, tx: 0.5, ty: 1.4, tz: 0.0 },
+      front: { yaw: -1.42, pitch: 0.28, dist: 27.5, tx: 0.0, ty: 1.5, tz: 0.0 },
+      top:   { yaw: 0.01, pitch: 1.38, dist: 33.0, tx: 0.5, ty: 0.4, tz: -1.2 }
+    };
+
+    function project3D(x, y, z, width, height) {
+      const m = cam.vp;
+      const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+      const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+      const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+      if (cw <= 0.1) return null;
+      const ndcX = cx / cw;
+      const ndcY = cy / cw;
+      return {
+        x: (ndcX * 0.5 + 0.5) * width,
+        y: (0.5 - ndcY * 0.5) * height,
+        vis: Math.abs(ndcX) <= 1.08 && Math.abs(ndcY) <= 1.08
+      };
+    }
+
+    // =========================================================================
+    // 3. WebGL 1.0 渲染器与着色器
+    // =========================================================================
+    const glCanvas = document.getElementById("glCanvas");
+    const gl = glCanvas.getContext("webgl", { antialias: true, alpha: false });
+
+    function compileShader(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(sh));
+      }
+      return sh;
+    }
+
+    function createProgram(vsSrc, fsSrc) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(p));
+      }
+      return p;
+    }
+
+    const LIT_VS = `
+      precision mediump float;
+      attribute vec3 aPos;
+      attribute vec3 aNormal;
+      attribute vec4 aColor;
+      uniform mat4 uVP;
+      uniform float uTime;
+      uniform float uWaveAmp;
+      varying vec3 vNormal;
+      varying vec3 vWorldPos;
+      varying vec4 vColor;
+      void main() {
+        vec3 p = aPos;
+        if (uWaveAmp > 0.0001 && aNormal.y > 0.55) {
+          p.y += sin(p.x * 1.4 - uTime * 3.8 + p.z * 1.1) * uWaveAmp
+               + cos(p.z * 2.2 - uTime * 2.5) * (uWaveAmp * 0.5);
+        }
+        vWorldPos = p;
+        vNormal = aNormal;
+        vColor = aColor;
+        gl_Position = uVP * vec4(p, 1.0);
+      }
+    `;
+
+    const LIT_FS = `
+      precision mediump float;
+      uniform vec3 uEye;
+      uniform float uAlphaScale;
+      uniform float uIsWater;
+      varying vec3 vNormal;
+      varying vec3 vWorldPos;
+      varying vec4 vColor;
+      void main() {
+        vec3 N = normalize(vNormal);
+        vec3 L = normalize(vec3(0.42, 0.86, 0.35));
+        vec3 V = normalize(uEye - vWorldPos);
+        float diff = max(dot(N, L), 0.0);
+        float hemi = 0.36 + 0.22 * (N.y * 0.5 + 0.5);
+        vec3 H = normalize(L + V);
+        float spec = pow(max(dot(N, H), 0.0), uIsWater > 0.5 ? 48.0 : 14.0) * (uIsWater > 0.5 ? 0.55 : 0.10);
+        float fresnel = uIsWater > 0.5 ? pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.35 : 0.0;
+        vec3 col = vColor.rgb * (hemi + diff * 0.68) + vec3(0.75, 0.92, 1.0) * (spec + fresnel);
+        gl_FragColor = vec4(col, clamp(vColor.a * uAlphaScale, 0.0, 1.0));
+      }
+    `;
+
+    const LINE_VS = `
+      precision mediump float;
+      attribute vec3 aPos;
+      attribute vec4 aColor;
+      uniform mat4 uVP;
+      varying vec4 vColor;
+      void main() {
+        vColor = aColor;
+        gl_Position = uVP * vec4(aPos, 1.0);
+      }
+    `;
+
+    const LINE_FS = `
+      precision mediump float;
+      varying vec4 vColor;
+      void main() {
+        gl_FragColor = vColor;
+      }
+    `;
+
+    const PARTICLE_VS = `
+      precision mediump float;
+      attribute vec3 aPos;
+      attribute vec4 aColor;
+      attribute float aSize;
+      uniform mat4 uVP;
+      varying vec4 vColor;
+      void main() {
+        vColor = aColor;
+        vec4 clip = uVP * vec4(aPos, 1.0);
+        gl_Position = clip;
+        gl_PointSize = clamp(aSize * 28.0 / max(1.0, clip.w), 2.0, 14.0);
+      }
+    `;
+
+    const PARTICLE_FS = `
+      precision mediump float;
+      varying vec4 vColor;
+      void main() {
+        vec2 d = gl_PointCoord - vec2(0.5);
+        float r2 = dot(d, d);
+        if (r2 > 0.25) discard;
+        float glow = exp(-r2 * 14.0);
+        gl_FragColor = vec4(vColor.rgb, vColor.a * glow);
+      }
+    `;
+
+    let litProg, lineProg, partProg;
+    let terrainBuf = { buf: null, count: 0 };
+    let glassWallBuf = { buf: null, count: 0 };
+    let prismBuf = { buf: null, count: 0 };
+    let wedgeBuf = { buf: null, count: 0 };
+    let staticLineBuf = { buf: null, count: 0 };
+    let dynLineBuf = { buf: null, count: 0 };
+    let curtainLineBuf = { buf: null, count: 0 };
+    let particleBuf = { buf: null, count: 0 };
+
+    // 网格生成器：每个顶点 10 float = pos(3) + normal(3) + rgba(4)
+    class MeshBuilder {
+      constructor() { this.arr = []; }
+      addTri(p1, p2, p3, c) {
+        const ux = p2[0] - p1[0], uy = p2[1] - p1[1], uz = p2[2] - p1[2];
+        const vx = p3[0] - p1[0], vy = p3[1] - p1[1], vz = p3[2] - p1[2];
+        let nx = uy * vz - uz * vy;
+        let ny = uz * vx - ux * vz;
+        let nz = ux * vy - uy * vx;
+        const len = Math.hypot(nx, ny, nz) || 1;
+        nx /= len; ny /= len; nz /= len;
+        const pts = [p1, p2, p3];
+        for (let i = 0; i < 3; i++) {
+          this.arr.push(pts[i][0], pts[i][1], pts[i][2], nx, ny, nz, c[0], c[1], c[2], c[3]);
+        }
+      }
+      addQuad(p1, p2, p3, p4, c) {
+        this.addTri(p1, p2, p3, c);
+        this.addTri(p1, p3, p4, c);
+      }
+      toFloat32() { return new Float32Array(this.arr); }
+      get count() { return this.arr.length / 10; }
+    }
+
+    class LineBuilder {
+      constructor() { this.arr = []; }
+      add(p1, p2, c) {
+        this.arr.push(
+          p1[0], p1[1], p1[2], c[0], c[1], c[2], c[3],
+          p2[0], p2[1], p2[2], c[0], c[1], c[2], c[3]
+        );
+      }
+      toFloat32() { return new Float32Array(this.arr); }
+      get count() { return this.arr.length / 7; }
+    }
+
+    function uploadBuffer(holder, data, stride) {
+      if (!holder.buf) holder.buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, holder.buf);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      holder.count = data.length / stride;
+    }
+
+    // =========================================================================
+    // 4. 构建 3D 河谷、玻璃槽、槽蓄体、楔蓄体与悬浮过程线墙
+    // =========================================================================
+    function buildTerrainAndFrames() {
+      const mb = new MeshBuilder();
+      const gb = new MeshBuilder();
+      const lb = new LineBuilder();
+
+      const NX = 28;
+      const hb = W_BTM * 0.5;
+      const zSlope = state.zCh;
+      const rimZ = hb + zSlope * H_MAX;
+
+      const cBed = [0.22, 0.27, 0.35, 1.0];
+      const cBank = [0.16, 0.25, 0.26, 1.0];
+      const cHill = [0.12, 0.22, 0.21, 1.0];
+      const cCut = [0.11, 0.16, 0.24, 1.0];
+      const cGlass = [0.38, 0.72, 0.92, 0.14];
+
+      for (let i = 0; i < NX; i++) {
+        const x0 = REACH_X0 + (REACH_X1 - REACH_X0) * (i / NX);
+        const x1 = REACH_X0 + (REACH_X1 - REACH_X0) * ((i + 1) / NX);
+        const y0 = bedYAt(x0);
+        const y1 = bedYAt(x1);
+
+        // 河床底面
+        mb.addQuad([x0, y0, -hb], [x1, y1, -hb], [x1, y1, hb], [x0, y0, hb], cBed);
+
+        // 远岸边坡 (-Z)
+        mb.addQuad([x0, y0 + H_MAX, -rimZ], [x1, y1 + H_MAX, -rimZ], [x1, y1, -hb], [x0, y0, -hb], cBank);
+
+        // 远岸河谷丘陵延展
+        const hillH0 = 0.55 * Math.sin(x0 * 0.28 + 0.6) + 0.35;
+        const hillH1 = 0.55 * Math.sin(x1 * 0.28 + 0.6) + 0.35;
+        mb.addQuad(
+          [x0, y0 + H_MAX + hillH0, -rimZ - 4.2],
+          [x1, y1 + H_MAX + hillH1, -rimZ - 4.2],
+          [x1, y1 + H_MAX, -rimZ],
+          [x0, y0 + H_MAX, -rimZ],
+          cHill
+        );
+
+        // 基岩底部与侧面封边（让河槽看起来像切出来的实体模型）
+        const baseY = -2.4;
+        mb.addQuad([x0, y0, hb], [x1, y1, hb], [x1, baseY, hb], [x0, baseY, hb], cCut);
+        mb.addQuad([x0, y0 + H_MAX + hillH0, -rimZ - 4.2], [x0, baseY, -rimZ - 4.2], [x1, baseY, -rimZ - 4.2], [x1, y1 + H_MAX + hillH1, -rimZ - 4.2], cCut);
+
+        if (state.cutaway) {
+          // 剖切玻璃槽模式下：近岸 (+Z) 变成一块半透明高强度有机玻璃挡板，看清内部水楔
+          gb.addQuad([x0, y0, hb], [x1, y1, hb], [x1, y1 + H_MAX, rimZ], [x0, y0 + H_MAX, rimZ], cGlass);
+          lb.add([x0, y0 + H_MAX, rimZ], [x1, y1 + H_MAX, rimZ], [0.35, 0.78, 0.95, 0.55]);
+        } else {
+          // 关闭剖切时：近岸显示完整不透明自然边坡
+          mb.addQuad([x0, y0, hb], [x1, y1, hb], [x1, y1 + H_MAX, rimZ], [x0, y0 + H_MAX, rimZ], cBank);
+          mb.addQuad([x0, y0 + H_MAX, rimZ], [x1, y1 + H_MAX, rimZ], [x1, y1 + H_MAX + 0.45, rimZ + 2.8], [x0, y0 + H_MAX + 0.45, rimZ + 2.8], cHill);
+          mb.addQuad([x0, y0 + H_MAX + 0.45, rimZ + 2.8], [x1, y1 + H_MAX + 0.45, rimZ + 2.8], [x1, baseY, rimZ + 2.8], [x0, baseY, rimZ + 2.8], cCut);
+        }
+      }
+
+      // 河底网格线（增强纵坡透视感）
+      for (let i = 0; i <= 12; i++) {
+        const x = REACH_X0 + (REACH_X1 - REACH_X0) * (i / 12);
+        const y = bedYAt(x) + 0.02;
+        lb.add([x, y, -hb], [x, y, hb], [0.45, 0.58, 0.72, 0.35]);
+      }
+
+      // 上下游断面量水标尺边框
+      const cFrameUp = [0.96, 0.65, 0.12, 0.75];
+      const cFrameDn = [0.18, 0.85, 0.94, 0.75];
+      [
+        { x: REACH_X0, c: cFrameUp },
+        { x: REACH_X1, c: cFrameDn }
+      ].forEach(({ x, c }) => {
+        const y = bedYAt(x);
+        lb.add([x, y, -hb], [x, y + H_MAX, -rimZ], c);
+        lb.add([x, y, hb], [x, y + H_MAX, rimZ], c);
+        lb.add([x, y, -hb], [x, y, hb], c);
+        for (let k = 1; k <= 4; k++) {
+          const hk = k * 1.0;
+          const zk = hb + zSlope * hk;
+          lb.add([x, y + hk, zk - 0.15], [x, y + hk, zk + 0.15], c);
+        }
+      });
+
+      // 外围地面参考网格
+      for (let g = -16; g <= 16; g += 4) {
+        lb.add([g, -2.42, -16], [g, -2.42, 16], [0.22, 0.32, 0.48, 0.25]);
+        lb.add([-16, -2.42, g], [16, -2.42, g], [0.22, 0.32, 0.48, 0.25]);
+      }
+
+      uploadBuffer(terrainBuf, mb.toFloat32(), 10);
+      uploadBuffer(glassWallBuf, gb.toFloat32(), 10);
+      uploadBuffer(staticLineBuf, lb.toFloat32(), 7);
+      state.meshDirty = false;
+    }
+
+    function buildCurtainMesh() {
+      const lb = new LineBuilder();
+      const arr = state.series;
+      if (!arr.length) { uploadBuffer(curtainLineBuf, new Float32Array(0), 7); return; }
+
+      const zWall = -(W_BTM * 0.5 + state.zCh * H_MAX + 4.8);
+      const yBase = -0.6;
+      const yScale = 5.4 / 260;
+
+      // 悬浮背景框
+      lb.add([REACH_X0, yBase, zWall], [REACH_X1, yBase, zWall], [0.35, 0.5, 0.7, 0.55]);
+      lb.add([REACH_X0, yBase, zWall], [REACH_X0, yBase + 5.6, zWall], [0.35, 0.5, 0.7, 0.55]);
+      lb.add([REACH_X1, yBase, zWall], [REACH_X1, yBase + 5.6, zWall], [0.35, 0.5, 0.7, 0.35]);
+      for (let qg = 60; qg <= 240; qg += 60) {
+        const yy = yBase + qg * yScale;
+        lb.add([REACH_X0, yy, zWall], [REACH_X1, yy, zWall], [0.25, 0.38, 0.55, 0.28]);
+      }
+
+      const mapTX = (t) => REACH_X0 + (t / T_MAX) * (REACH_X1 - REACH_X0);
+      const mapQY = (q) => yBase + Math.max(-0.5, q) * yScale;
+
+      for (let i = 0; i < arr.length - 1; i++) {
+        const a = arr[i], b = arr[i + 1];
+        const x0 = mapTX(a.t), x1 = mapTX(b.t);
+        // 入流虚线效果（隔段高亮）
+        if (i % 2 === 0 || arr.length < 18) {
+          lb.add([x0, mapQY(a.qin), zWall], [x1, mapQY(b.qin), zWall], [0.96, 0.65, 0.12, 0.95]);
+        } else {
+          lb.add([x0, mapQY(a.qin), zWall], [x1, mapQY(b.qin), zWall], [0.96, 0.65, 0.12, 0.50]);
+        }
+        lb.add([x0, mapQY(a.qout), zWall], [x1, mapQY(b.qout), zWall], [0.18, 0.85, 0.94, 0.98]);
+        lb.add([x0, yBase, zWall], [x0, mapQY(a.qout), zWall], [0.18, 0.85, 0.94, 0.16]);
+      }
+
+      // 当前时刻 3D 游标柱
+      const cur = sampleAtTime(state.curTime);
+      const cx = mapTX(cur.t);
+      lb.add([cx, yBase, zWall], [cx, yBase + 5.7, zWall], [1.0, 1.0, 1.0, 0.9]);
+
+      uploadBuffer(curtainLineBuf, lb.toFloat32(), 7);
+    }
+
+    function buildWaterMeshes() {
+      const sample = sampleAtTime(state.curTime);
+      const hIn = qToDepth(sample.qin);
+      const hOut = qToDepth(sample.qout);
+      const hb = W_BTM * 0.5;
+      const zSlope = state.zCh;
+      const NX = 24;
+
+      const pb = new MeshBuilder();
+      const wb = new MeshBuilder();
+      const dlb = new LineBuilder();
+
+      const isRising = sample.qin >= sample.qout;
+      const cPrism = [0.08, 0.72, 0.92, 0.78];
+      const cPrismTop = [0.18, 0.86, 0.98, 0.85];
+      const cWedgePos = [0.96, 0.62, 0.10, 0.86];
+      const cWedgeNeg = [0.98, 0.42, 0.52, 0.82];
+      const cWedge = isRising ? cWedgePos : cWedgeNeg;
+      const expY = state.explodeFactor * 2.15;
+
+      function addTrapezoidSlab(builder, x0, x1, bot0, bot1, top0, top1, cSide, cTop) {
+        const yB0 = bedYAt(x0), yB1 = bedYAt(x1);
+        const zb0 = hb + zSlope * bot0, zb1 = hb + zSlope * bot1;
+        const zt0 = hb + zSlope * top0, zt1 = hb + zSlope * top1;
+
+        const p0_bl = [x0, yB0 + bot0, -zb0], p0_br = [x0, yB0 + bot0, zb0];
+        const p0_tl = [x0, yB0 + top0, -zt0], p0_tr = [x0, yB0 + top0, zt0];
+        const p1_bl = [x1, yB1 + bot1, -zb1], p1_br = [x1, yB1 + bot1, zb1];
+        const p1_tl = [x1, yB1 + top1, -zt1], p1_tr = [x1, yB1 + top1, zt1];
+
+        // 顶面与底面
+        builder.addQuad(p0_tl, p1_tl, p1_tr, p0_tr, cTop);
+        builder.addQuad(p0_bl, p0_br, p1_br, p1_bl, cSide);
+        // 左右两侧面
+        builder.addQuad(p0_br, p1_br, p1_tr, p0_tr, cSide);
+        builder.addQuad(p0_tl, p1_tl, p1_bl, p0_bl, cSide);
+      }
+
+      for (let i = 0; i < NX; i++) {
+        const u0 = i / NX, u1 = (i + 1) / NX;
+        const x0 = REACH_X0 + (REACH_X1 - REACH_X0) * u0;
+        const x1 = REACH_X0 + (REACH_X1 - REACH_X0) * u1;
+
+        const surf0 = hIn + (hOut - hIn) * u0;
+        const surf1 = hIn + (hOut - hIn) * u1;
+
+        // 1. 槽蓄体积：涨水期为 [0, hOut]；落水期实际水体为 [0, surf]，槽蓄参考平面虚线标注在 hOut
+        const prismTop0 = isRising ? hOut : surf0;
+        const prismTop1 = isRising ? hOut : surf1;
+        addTrapezoidSlab(pb, x0, x1, 0, 0, prismTop0, prismTop1, cPrism, cPrismTop);
+
+        // 2. 楔蓄体积（带梯形变宽）：涨水期 [hOut, surf]，落水期 [surf, hOut]
+        if (Math.abs(hIn - hOut) > 0.03) {
+          const wBot0 = Math.min(hOut, surf0) + expY;
+          const wBot1 = Math.min(hOut, surf1) + expY;
+          const wTop0 = Math.max(hOut, surf0) + expY;
+          const wTop1 = Math.max(hOut, surf1) + expY;
+
+          const yB0 = bedYAt(x0), yB1 = bedYAt(x1);
+          const h0a = Math.min(hOut, surf0), h1a = Math.min(hOut, surf1);
+          const h0b = Math.max(hOut, surf0), h1b = Math.max(hOut, surf1);
+          const zb0 = hb + zSlope * h0a, zb1 = hb + zSlope * h1a;
+          const zt0 = hb + zSlope * h0b, zt1 = hb + zSlope * h1b;
+
+          const q0_bl = [x0, yB0 + wBot0, -zb0], q0_br = [x0, yB0 + wBot0, zb0];
+          const q0_tl = [x0, yB0 + wTop0, -zt0], q0_tr = [x0, yB0 + wTop0, zt0];
+          const q1_bl = [x1, yB1 + wBot1, -zb1], q1_br = [x1, yB1 + wBot1, zb1];
+          const q1_tl = [x1, yB1 + wTop1, -zt1], q1_tr = [x1, yB1 + wTop1, zt1];
+
+          wb.addQuad(q0_tl, q1_tl, q1_tr, q0_tr, cWedge);
+          wb.addQuad(q0_bl, q0_br, q1_br, q1_bl, cWedge);
+          wb.addQuad(q0_br, q1_br, q1_tr, q0_tr, cWedge);
+          wb.addQuad(q0_tl, q1_tl, q1_bl, q0_bl, cWedge);
+        }
+      }
+
+      // 前后端盖（上游 x = REACH_X0，下游 x = REACH_X1）
+      {
+        const y0 = bedYAt(REACH_X0), y1 = bedYAt(REACH_X1);
+        const prismU = isRising ? hOut : hIn;
+        const z0b = hb, z0t = hb + zSlope * prismU;
+        pb.addQuad([REACH_X0, y0, -z0b], [REACH_X0, y0, z0b], [REACH_X0, y0 + prismU, z0t], [REACH_X0, y0 + prismU, -z0t], cPrism);
+
+        const z1b = hb, z1t = hb + zSlope * hOut;
+        pb.addQuad([REACH_X1, y1, -z1b], [REACH_X1, y1 + hOut, -z1t], [REACH_X1, y1 + hOut, z1t], [REACH_X1, y1, z1b], cPrism);
+
+        if (Math.abs(hIn - hOut) > 0.03) {
+          const ha = Math.min(hOut, hIn), hb2 = Math.max(hOut, hIn);
+          const za = hb + zSlope * ha, zb = hb + zSlope * hb2;
+          wb.addQuad(
+            [REACH_X0, y0 + ha + expY, -za],
+            [REACH_X0, y0 + ha + expY, za],
+            [REACH_X0, y0 + hb2 + expY, zb],
+            [REACH_X0, y0 + hb2 + expY, -zb],
+            cWedge
+          );
+        }
+      }
+
+      // 槽蓄/楔蓄分界面高亮线 + 炸开引导虚线
+      {
+        const y0 = bedYAt(REACH_X0), y1 = bedYAt(REACH_X1);
+        const zOut = hb + zSlope * hOut;
+        const cSplit = [0.40, 0.92, 1.0, 0.95];
+        // 前后玻璃壁上的槽蓄参考顶线
+        dlb.add([REACH_X0, y0 + hOut, zOut], [REACH_X1, y1 + hOut, zOut], cSplit);
+        dlb.add([REACH_X0, y0 + hOut, -zOut], [REACH_X1, y1 + hOut, -zOut], cSplit);
+        dlb.add([REACH_X0, y0 + hOut, -zOut], [REACH_X0, y0 + hOut, zOut], cSplit);
+
+        if (state.explodeFactor > 0.05 && Math.abs(hIn - hOut) > 0.03) {
+          const ha = Math.min(hOut, hIn), hb2 = Math.max(hOut, hIn);
+          const za = hb + zSlope * ha, zb = hb + zSlope * hb2;
+          const cg = [0.98, 0.78, 0.30, 0.65];
+          dlb.add([REACH_X0, y0 + ha, za], [REACH_X0, y0 + ha + expY, za], cg);
+          dlb.add([REACH_X0, y0 + ha, -za], [REACH_X0, y0 + ha + expY, -za], cg);
+          dlb.add([REACH_X1, y1 + hOut, zOut], [REACH_X1, y1 + hOut + expY, zOut], cg);
+          dlb.add([REACH_X0, y0 + hb2, zb], [REACH_X0, y0 + hb2 + expY, zb], cg);
+        }
+      }
+
+      uploadBuffer(prismBuf, pb.toFloat32(), 10);
+      uploadBuffer(wedgeBuf, wb.toFloat32(), 10);
+      uploadBuffer(dynLineBuf, dlb.toFloat32(), 7);
+      buildCurtainMesh();
+      state.waterDirty = false;
+    }
+
+    // =========================================================================
+    // 5. 3D 流场粒子系统
+    // =========================================================================
+    const NUM_PARTICLES = 360;
+    const particles = [];
+    for (let i = 0; i < NUM_PARTICLES; i++) {
+      particles.push({
+        u: Math.random(),
+        vDepth: Math.random(),
+        wSpan: (Math.random() - 0.5) * 2,
+        size: 1.6 + Math.random() * 2.2
+      });
+    }
+    const partArr = new Float32Array(NUM_PARTICLES * 8);
+
+    function updateParticles(dtSec) {
+      const sample = sampleAtTime(state.curTime);
+      const hIn = qToDepth(sample.qin);
+      const hOut = qToDepth(sample.qout);
+      const hb = W_BTM * 0.5;
+      const zSlope = state.zCh;
+
+      for (let i = 0; i < NUM_PARTICLES; i++) {
+        const p = particles[i];
+        const qLocal = sample.qin + (sample.qout - sample.qin) * p.u;
+        const speed = 0.06 + Math.max(0.01, qLocal / 240) * 0.34;
+        p.u += speed * dtSec;
+        if (p.u > 1) p.u -= 1;
+
+        const x = REACH_X0 + (REACH_X1 - REACH_X0) * p.u;
+        const hSurf = hIn + (hOut - hIn) * p.u;
+        const yLocal = 0.12 + p.vDepth * Math.max(0.1, hSurf - 0.16);
+        const y = bedYAt(x) + yLocal;
+        const halfW = (hb + zSlope * yLocal) * 0.88;
+        const z = p.wSpan * halfW;
+
+        const inWedge = (sample.qin >= sample.qout) ? (yLocal > hOut) : false;
+        const base = i * 8;
+        partArr[base] = x;
+        partArr[base + 1] = y;
+        partArr[base + 2] = z;
+        if (inWedge) {
+          partArr[base + 3] = 0.99; partArr[base + 4] = 0.78; partArr[base + 5] = 0.25; partArr[base + 6] = 0.85;
+        } else {
+          partArr[base + 3] = 0.45; partArr[base + 4] = 0.94; partArr[base + 5] = 1.00; partArr[base + 6] = 0.72;
+        }
+        partArr[base + 7] = p.size;
+      }
+      uploadBuffer(particleBuf, partArr, 8);
+    }
+
+    // =========================================================================
+    // 6. 双 2D 科学附图绘制（过程线 + 蓄量-流量绳套曲线）
+    // =========================================================================
+    const hydroCanvas = document.getElementById("hydroCanvas");
+    const loopCanvas = document.getElementById("loopCanvas");
+
+    function fitCanvasDPR(canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(100, Math.round(rect.width * dpr));
+      const h = Math.max(60, Math.round(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      return { ctx: canvas.getContext("2d"), w: rect.width, h: rect.height, dpr };
+    }
+
+    function draw2DHydro() {
+      const { ctx, w, h, dpr } = fitCanvasDPR(hydroCanvas);
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const pad = { l: 42, r: 12, t: 10, b: 22 };
+      const cw = w - pad.l - pad.r;
+      const ch = h - pad.t - pad.b;
+      const arr = state.series;
+      if (!arr.length) { ctx.restore(); return; }
+
+      const minQ = Math.min(0, ...arr.map((d) => d.qout));
+      const maxQ = Math.max(250, ...arr.map((d) => Math.max(d.qin, d.qout)));
+      const yMin = minQ < 0 ? Math.floor(minQ / 40) * 40 : 0;
+      const yMax = Math.ceil(maxQ / 40) * 40;
+
+      const mx = (t) => pad.l + (t / T_MAX) * cw;
+      const my = (q) => pad.t + ch - ((q - yMin) / (yMax - yMin)) * ch;
+
+      // 网格
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.lineWidth = 1;
+      ctx.font = "11px monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (let i = 0; i <= 4; i++) {
+        const val = yMin + (i / 4) * (yMax - yMin);
+        const yy = my(val);
+        ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(pad.l + cw, yy); ctx.stroke();
+        ctx.fillText(Math.round(val), pad.l - 6, yy);
+      }
+
+      // X轴刻度
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      [0, 24, 48, 72, 96, 120].forEach((t) => {
+        const xx = mx(t);
+        ctx.fillText(t + "h", xx, pad.t + ch + 5);
+      });
+
+      // 负流量零线
+      const zeroY = my(0);
+      if (yMin < 0) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(239,68,68,0.65)";
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pad.l, zeroY); ctx.lineTo(pad.l + cw, zeroY); ctx.stroke();
+        ctx.restore();
+      }
+
+      // 叠加 X=0 参考线
+      if (state.showRefX0 && state.refX0Series.length) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(148,163,184,0.70)";
+        ctx.setLineDash([2, 3]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        state.refX0Series.forEach((d, idx) => {
+          const x = mx(d.t), y = my(d.qout);
+          idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 出流阴影面积
+      ctx.fillStyle = "rgba(34,211,238,0.14)";
+      ctx.beginPath();
+      arr.forEach((d, idx) => {
+        const x = mx(d.t), y = my(d.qout);
+        idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.lineTo(mx(arr[arr.length - 1].t), zeroY);
+      ctx.lineTo(mx(arr[0].t), zeroY);
+      ctx.closePath();
+      ctx.fill();
+
+      // 入流虚线
+      ctx.save();
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      arr.forEach((d, idx) => {
+        const x = mx(d.t), y = my(d.qin);
+        idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      // 出流实线
+      ctx.strokeStyle = "#22d3ee";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      arr.forEach((d, idx) => {
+        const x = mx(d.t), y = my(d.qout);
+        idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // 当前时刻竖向游标与高亮圆点
+      const cur = sampleAtTime(state.curTime);
+      const cx = mx(cur.t);
+      ctx.save();
+      ctx.strokeStyle = "rgba(248,250,252,0.75)";
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(cx, pad.t); ctx.lineTo(cx, pad.t + ch); ctx.stroke();
+      ctx.restore();
+
+      [
+        { y: my(cur.qin), c: "#f59e0b" },
+        { y: my(cur.qout), c: "#22d3ee" }
+      ].forEach((pt) => {
+        ctx.fillStyle = pt.c;
+        ctx.beginPath(); ctx.arc(cx, pt.y, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#070d19"; ctx.lineWidth = 1.4; ctx.stroke();
+      });
+
+      ctx.restore();
+    }
+
+    function draw2DLoop() {
+      const { ctx, w, h, dpr } = fitCanvasDPR(loopCanvas);
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const pad = { l: 48, r: 14, t: 10, b: 22 };
+      const cw = w - pad.l - pad.r;
+      const ch = h - pad.t - pad.b;
+      const arr = state.series;
+      if (!arr.length) { ctx.restore(); return; }
+
+      const allQ = arr.flatMap((d) => [d.qout, d.qWeighted]);
+      const allV = arr.map((d) => d.vTotal);
+      const xMin = Math.min(0, ...allQ);
+      const xMax = Math.max(220, ...allQ) * 1.05;
+      const yMin = Math.min(0, ...allV);
+      const yMax = Math.max(120, ...allV) * 1.08;
+
+      const mx = (q) => pad.l + ((q - xMin) / (xMax - xMin)) * cw;
+      const my = (v) => pad.t + ch - ((v - yMin) / (yMax - yMin)) * ch;
+
+      // 网格与坐标轴
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.lineWidth = 1;
+      ctx.font = "11px monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (let i = 0; i <= 3; i++) {
+        const val = yMin + (i / 3) * (yMax - yMin);
+        const yy = my(val);
+        ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(pad.l + cw, yy); ctx.stroke();
+        ctx.fillText(Math.round(val) + "万", pad.l - 5, yy);
+      }
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (let i = 0; i <= 4; i++) {
+        const qv = xMin + (i / 4) * (xMax - xMin);
+        ctx.fillText(Math.round(qv), mx(qv), pad.t + ch + 5);
+      }
+
+      // 1. 加权流量参考直线 V vs [X q_in + (1-X) q_out]（理论上完美压扁为斜率=K的直线！）
+      ctx.strokeStyle = "rgba(34,211,238,0.85)";
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      arr.forEach((d, idx) => {
+        const x = mx(d.qWeighted), y = my(d.vTotal);
+        idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // 2. V vs q_out 绳套曲线（涨水橙色，落水珊瑚红）
+      for (let i = 0; i < arr.length - 1; i++) {
+        const a = arr[i], b = arr[i + 1];
+        ctx.strokeStyle = (a.qin >= a.qout) ? "#f59e0b" : "#fb7185";
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(mx(a.qout), my(a.vTotal));
+        ctx.lineTo(mx(b.qout), my(b.vTotal));
+        ctx.stroke();
+      }
+
+      // 当前点标记（两个空间位置水平连线表示楔蓄引起的偏移）
+      const cur = sampleAtTime(state.curTime);
+      const yCur = my(cur.vTotal);
+      const xOut = mx(cur.qout);
+      const xWgt = mx(cur.qWeighted);
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(248,250,252,0.5)";
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath(); ctx.moveTo(xOut, yCur); ctx.lineTo(xWgt, yCur); ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = (cur.qin >= cur.qout) ? "#f59e0b" : "#fb7185";
+      ctx.beginPath(); ctx.arc(xOut, yCur, 4.2, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = "#22d3ee";
+      ctx.beginPath(); ctx.arc(xWgt, yCur, 4.0, 0, Math.PI * 2); ctx.fill();
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 7. 状态刷新、UI 联动与 3D 悬浮标签投影
+    // =========================================================================
+    function recalcAll() {
+      const { pts, c1, c2, c3 } = solveMuskingum(state.K, state.X, state.dt, state.inflowType);
+      state.series = pts;
+      state.c1 = c1; state.c2 = c2; state.c3 = c3;
+      state.refX0Series = state.showRefX0 ? solveMuskingum(state.K, 0, state.dt, state.inflowType).pts : [];
+      state.waterDirty = true;
+
+      document.getElementById("kVal").textContent = `${state.K} h`;
+      document.getElementById("xVal").textContent = state.X.toFixed(2);
+      document.getElementById("dtVal").textContent = `${state.dt} h`;
+      document.getElementById("zVal").textContent = state.zCh.toFixed(1);
+      document.getElementById("alphaVal").textContent = `${Math.round(state.waterAlpha * 100)}%`;
+
+      const setCoef = (id, name, v) => {
+        const el = document.getElementById(id);
+        el.textContent = `${name} = ${v.toFixed(3)}`;
+        el.style.color = v < -1e-6 ? "var(--red)" : "var(--fg)";
+      };
+      setCoef("c1Txt", "C1", c1);
+      setCoef("c2Txt", "C2", c2);
+      setCoef("c3Txt", "C3", c3);
+
+      const minDt = 2 * state.K * state.X;
+      const maxDt = 2 * state.K * (1 - state.X);
+      const stabEl = document.getElementById("stabMsg");
+      if (c1 < -1e-6) {
+        stabEl.textContent = `C1 < 0 数值失稳：Δt (${state.dt}h) < 2KX (${minDt.toFixed(1)}h)，上游涨水初期下游反现负跌！`;
+        stabEl.style.color = "var(--red)";
+      } else if (c3 < -1e-6) {
+        stabEl.textContent = `C3 < 0 震荡警告：Δt (${state.dt}h) > 2K(1-X) (${maxDt.toFixed(1)}h)，出流出现锯齿震荡`;
+        stabEl.style.color = "var(--red)";
+      } else {
+        stabEl.textContent = `满足稳定条件：2KX (${minDt.toFixed(1)}h) ≤ Δt (${state.dt}h) ≤ 2K(1-X) (${maxDt.toFixed(1)}h)`;
+        stabEl.style.color = "var(--green)";
+      }
+
+      // 洪峰与水量守恒统计
+      let inPeak = pts[0], outPeak = pts[0], sumIn = 0, sumOut = 0;
+      pts.forEach((p) => {
+        if (p.qin > inPeak.qin) inPeak = p;
+        if (p.qout > outPeak.qout) outPeak = p;
+        sumIn += p.qin;
+        sumOut += p.qout;
+      });
+      const atten = ((inPeak.qin - outPeak.qout) / Math.max(1, inPeak.qin - 20)) * 100;
+      const delay = outPeak.t - inPeak.t;
+      document.getElementById("attenOut").textContent =
+        atten < 0 ? `过冲 ${Math.abs(atten).toFixed(1)}%` : `${atten.toFixed(1)}% (${outPeak.qout.toFixed(0)} m³/s)`;
+      document.getElementById("delayOut").textContent = `${delay.toFixed(1)} h (K=${state.K}h)`;
+      document.getElementById("massBalOut").textContent = `${((sumOut / Math.max(1, sumIn)) * 100).toFixed(1)}%`;
+
+      updateTimeUI();
+      draw2DHydro();
+      draw2DLoop();
+    }
+
+    function updateTimeUI() {
+      const s = sampleAtTime(state.curTime);
+      document.getElementById("timeReadout").textContent = `t = ${state.curTime.toFixed(1)} / ${T_MAX} h`;
+      document.getElementById("timeScrubber").value = state.curTime;
+      document.getElementById("vPrismOut").textContent = `${s.vPrism.toFixed(1)} 万m³`;
+      const sign = s.vWedge >= 0 ? "+" : "";
+      const wEl = document.getElementById("vWedgeOut");
+      wEl.textContent = `${sign}${s.vWedge.toFixed(1)} 万m³`;
+      wEl.style.color = s.vWedge > 1 ? "var(--amber)" : (s.vWedge < -1 ? "var(--coral)" : "var(--muted)");
+      document.getElementById("vTotalOut").textContent = `${s.vTotal.toFixed(1)} 万m³`;
+      state.waterDirty = true;
+    }
+
+    function updateProjectedLabels(w, h) {
+      const s = sampleAtTime(state.curTime);
+      const hIn = qToDepth(s.qin);
+      const hOut = qToDepth(s.qout);
+      const expY = state.explodeFactor * 2.15;
+
+      document.getElementById("lblInVal").textContent = `${s.qin.toFixed(1)} m³/s`;
+      document.getElementById("lblOutVal").textContent = `${s.qout.toFixed(1)} m³/s`;
+      document.getElementById("lblPrismVal").textContent = `${s.vPrism.toFixed(1)} 万m³`;
+
+      const wTitle = document.getElementById("lblWedgeTitle");
+      const wBox = document.getElementById("lblWedge");
+      if (s.vWedge > 1.5) {
+        wTitle.textContent = "+正楔蓄 Wedge";
+        wTitle.style.color = "var(--amber)";
+        wBox.style.borderColor = "rgba(245,158,11,0.65)";
+      } else if (s.vWedge < -1.5) {
+        wTitle.textContent = "-负楔蓄 Wedge";
+        wTitle.style.color = "var(--coral)";
+        wBox.style.borderColor = "rgba(251,113,133,0.65)";
+      } else {
+        wTitle.textContent = "楔蓄 ≈ 0";
+        wTitle.style.color = "var(--muted)";
+        wBox.style.borderColor = "var(--border)";
+      }
+      document.getElementById("lblWedgeVal").textContent = `${s.vWedge >= 0 ? "+" : ""}${s.vWedge.toFixed(1)} 万m³`;
+
+      const place = (id, x, y, z) => {
+        const el = document.getElementById(id);
+        const p = project3D(x, y, z, w, h);
+        if (!p || !p.vis) { el.style.opacity = "0"; return; }
+        el.style.opacity = "1";
+        el.style.left = `${p.x.toFixed(1)}px`;
+        el.style.top = `${p.y.toFixed(1)}px`;
+      };
+
+      place("lblIn", REACH_X0, bedYAt(REACH_X0) + hIn + 0.9, 0);
+      place("lblOut", REACH_X1, bedYAt(REACH_X1) + hOut + 0.9, 0);
+      place("lblPrism", 2.5, bedYAt(2.5) + Math.min(hOut, (hIn + hOut) * 0.5) * 0.45, 0);
+      place("lblWedge", -5.2, bedYAt(-5.2) + (hIn + hOut) * 0.5 + expY + 0.65, 0);
+    }
+
+    // =========================================================================
+    // 8. 渲染循环与相机交互
+    // =========================================================================
+    let lastTs = 0;
+
+    function initGL() {
+      litProg = createProgram(LIT_VS, LIT_FS);
+      lineProg = createProgram(LINE_VS, LINE_FS);
+      partProg = createProgram(PARTICLE_VS, PARTICLE_FS);
+
+      buildTerrainAndFrames();
+      recalcAll();
+      requestAnimationFrame(frame);
+    }
+
+    function bindLitAttributes(bufObj) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufObj.buf);
+      const stride = 40;
+      const aPos = gl.getAttribLocation(litProg, "aPos");
+      const aNor = gl.getAttribLocation(litProg, "aNormal");
+      const aCol = gl.getAttribLocation(litProg, "aColor");
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(aNor);
+      gl.vertexAttribPointer(aNor, 3, gl.FLOAT, false, stride, 12);
+      gl.enableVertexAttribArray(aCol);
+      gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, stride, 24);
+    }
+
+    function drawLines(bufObj) {
+      if (!bufObj.count) return;
+      gl.useProgram(lineProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(lineProg, "uVP"), false, cam.vp);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufObj.buf);
+      const stride = 28;
+      const aPos = gl.getAttribLocation(lineProg, "aPos");
+      const aCol = gl.getAttribLocation(lineProg, "aColor");
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(aCol);
+      gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, stride, 12);
+      gl.drawArrays(gl.LINES, 0, bufObj.count);
+      gl.disableVertexAttribArray(aPos);
+      gl.disableVertexAttribArray(aCol);
+    }
+
+    function frame(ts) {
+      const dtSec = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+      lastTs = ts;
+      const tSec = ts * 0.001;
+
+      // 播放时间推进
+      if (state.playing) {
+        state.curTime += dtSec * 8.5 * state.speed;
+        if (state.curTime > T_MAX) state.curTime = 0;
+        updateTimeUI();
+        draw2DHydro();
+        draw2DLoop();
+      }
+
+      // 炸开动画平滑插值
+      const targetExp = state.exploded ? 1.0 : 0.0;
+      if (Math.abs(state.explodeFactor - targetExp) > 0.002) {
+        state.explodeFactor += (targetExp - state.explodeFactor) * Math.min(1, dtSec * 8);
+        state.waterDirty = true;
+      }
+
+      // 相机阻尼插值
+      const lerpC = Math.min(1, dtSec * 9);
+      cam.yaw += (cam.targetYaw - cam.yaw) * lerpC;
+      cam.pitch += (cam.targetPitch - cam.pitch) * lerpC;
+      cam.dist += (cam.targetDist - cam.dist) * lerpC;
+      cam.tx += (cam.targetTx - cam.tx) * lerpC;
+      cam.ty += (cam.targetTy - cam.ty) * lerpC;
+      cam.tz += (cam.targetTz - cam.tz) * lerpC;
+
+      const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+      const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+      cam.eye[0] = cam.tx + cam.dist * cp * sy;
+      cam.eye[1] = cam.ty + cam.dist * sp;
+      cam.eye[2] = cam.tz + cam.dist * cp * cy;
+
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(100, Math.round(glCanvas.clientWidth * dpr));
+      const h = Math.max(100, Math.round(glCanvas.clientHeight * dpr));
+      if (glCanvas.width !== w || glCanvas.height !== h) {
+        glCanvas.width = w;
+        glCanvas.height = h;
+      }
+      gl.viewport(0, 0, w, h);
+
+      mat4.perspective(cam.proj, Math.PI / 4.2, w / h, 0.2, 200);
+      mat4.lookAt(cam.view, cam.eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]);
+      mat4.multiply(cam.vp, cam.proj, cam.view);
+
+      if (state.meshDirty) buildTerrainAndFrames();
+      if (state.waterDirty) buildWaterMeshes();
+      if (state.showParticles) updateParticles(dtSec);
+
+      // 渲染阶段 1：不透明地形与线框
+      gl.clearColor(0.027, 0.051, 0.098, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+
+      gl.useProgram(litProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(litProg, "uVP"), false, cam.vp);
+      gl.uniform3fv(gl.getUniformLocation(litProg, "uEye"), cam.eye);
+      gl.uniform1f(gl.getUniformLocation(litProg, "uTime"), tSec);
+
+      gl.uniform1f(gl.getUniformLocation(litProg, "uWaveAmp"), 0.0);
+      gl.uniform1f(gl.getUniformLocation(litProg, "uAlphaScale"), 1.0);
+      gl.uniform1f(gl.getUniformLocation(litProg, "uIsWater"), 0.0);
+      bindLitAttributes(terrainBuf);
+      gl.drawArrays(gl.TRIANGLES, 0, terrainBuf.count);
+
+      drawLines(staticLineBuf);
+      if (state.showCurtain) drawLines(curtainLineBuf);
+
+      // 渲染阶段 2：半透明水体（槽蓄 + 楔蓄 + 玻璃槽壁）与水流粒子
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+
+      gl.useProgram(litProg);
+      gl.uniform1f(gl.getUniformLocation(litProg, "uIsWater"), 1.0);
+      gl.uniform1f(gl.getUniformLocation(litProg, "uWaveAmp"), 0.032);
+      gl.uniform1f(gl.getUniformLocation(litProg, "uAlphaScale"), state.waterAlpha);
+
+      if (prismBuf.count) {
+        bindLitAttributes(prismBuf);
+        gl.drawArrays(gl.TRIANGLES, 0, prismBuf.count);
+      }
+      if (wedgeBuf.count) {
+        bindLitAttributes(wedgeBuf);
+        gl.drawArrays(gl.TRIANGLES, 0, wedgeBuf.count);
+      }
+      if (state.cutaway && glassWallBuf.count) {
+        gl.uniform1f(gl.getUniformLocation(litProg, "uWaveAmp"), 0.0);
+        gl.uniform1f(gl.getUniformLocation(litProg, "uAlphaScale"), 1.0);
+        bindLitAttributes(glassWallBuf);
+        gl.drawArrays(gl.TRIANGLES, 0, glassWallBuf.count);
+      }
+
+      drawLines(dynLineBuf);
+
+      if (state.showParticles && particleBuf.count) {
+        gl.useProgram(partProg);
+        gl.uniformMatrix4fv(gl.getUniformLocation(partProg, "uVP"), false, cam.vp);
+        gl.bindBuffer(gl.ARRAY_BUFFER, particleBuf.buf);
+        const stride = 32;
+        const aPos = gl.getAttribLocation(partProg, "aPos");
+        const aCol = gl.getAttribLocation(partProg, "aColor");
+        const aSz = gl.getAttribLocation(partProg, "aSize");
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, stride, 0);
+        gl.enableVertexAttribArray(aCol);
+        gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, stride, 12);
+        gl.enableVertexAttribArray(aSz);
+        gl.vertexAttribPointer(aSz, 1, gl.FLOAT, false, stride, 28);
+        gl.drawArrays(gl.POINTS, 0, particleBuf.count);
+        gl.disableVertexAttribArray(aPos);
+        gl.disableVertexAttribArray(aCol);
+        gl.disableVertexAttribArray(aSz);
+      }
+
+      gl.depthMask(true);
+      updateProjectedLabels(glCanvas.clientWidth, glCanvas.clientHeight);
+      requestAnimationFrame(frame);
+    }
+
+    // =========================================================================
+    // 9. DOM 事件绑定
+    // =========================================================================
+    // 鼠标拖拽轨道控制
+    let dragMode = null, lastX = 0, lastY = 0;
+    glCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    glCanvas.addEventListener("pointerdown", (e) => {
+      glCanvas.setPointerCapture(e.pointerId);
+      lastX = e.clientX;
+      lastY = e.clientY;
+      dragMode = (e.button === 2 || e.shiftKey) ? "pan" : "orbit";
+    });
+    glCanvas.addEventListener("pointermove", (e) => {
+      if (!dragMode) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (dragMode === "orbit") {
+        cam.targetYaw -= dx * 0.007;
+        cam.targetPitch = Math.max(0.06, Math.min(1.48, cam.targetPitch + dy * 0.006));
+      } else {
+        const rightX = Math.cos(cam.yaw);
+        const rightZ = -Math.sin(cam.yaw);
+        cam.targetTx -= rightX * dx * 0.025;
+        cam.targetTz -= rightZ * dx * 0.025;
+        cam.targetTy += dy * 0.022;
+      }
+    });
+    glCanvas.addEventListener("pointerup", () => { dragMode = null; });
+    glCanvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      cam.targetDist = Math.max(11, Math.min(62, cam.targetDist * (1 + e.deltaY * 0.001)));
+    }, { passive: false });
+
+    // 视角按钮
+    document.querySelectorAll("[data-cam]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-cam]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const v = CAM_VIEWS[btn.dataset.cam];
+        cam.targetYaw = v.yaw; cam.targetPitch = v.pitch; cam.targetDist = v.dist;
+        cam.targetTx = v.tx; cam.targetTy = v.ty; cam.targetTz = v.tz;
+      });
+    });
+
+    // 3D 可视化开关
+    document.getElementById("togCutaway").addEventListener("click", (e) => {
+      state.cutaway = !state.cutaway;
+      e.target.classList.toggle("active", state.cutaway);
+      state.meshDirty = true;
+    });
+    document.getElementById("togExplode").addEventListener("click", (e) => {
+      state.exploded = !state.exploded;
+      e.target.classList.toggle("amber-active", state.exploded);
+    });
+    document.getElementById("togCurtain").addEventListener("click", (e) => {
+      state.showCurtain = !state.showCurtain;
+      e.target.classList.toggle("active", state.showCurtain);
+    });
+    document.getElementById("togParticles").addEventListener("click", (e) => {
+      state.showParticles = !state.showParticles;
+      e.target.classList.toggle("active", state.showParticles);
+    });
+
+    // 预设按钮
+    function setActiveGroup(selector, matchAttr, val) {
+      document.querySelectorAll(selector).forEach((b) => {
+        b.classList.toggle("active", b.dataset[matchAttr] === val);
+      });
+    }
+
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.preset;
+        const p = PRESETS[key];
+        setActiveGroup("[data-preset]", "preset", key);
+        state.K = p.K; state.X = p.X; state.dt = p.dt; state.zCh = p.zCh;
+        state.inflowType = p.inflow; state.curTime = p.time;
+        document.getElementById("kSlider").value = p.K;
+        document.getElementById("xSlider").value = p.X;
+        document.getElementById("dtSlider").value = p.dt;
+        document.getElementById("zSlider").value = p.zCh;
+        setActiveGroup("[data-inflow]", "inflow", p.inflow);
+        state.meshDirty = true;
+        recalcAll();
+      });
+    });
+
+    document.querySelectorAll("[data-inflow]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.inflowType = btn.dataset.inflow;
+        setActiveGroup("[data-inflow]", "inflow", state.inflowType);
+        recalcAll();
+      });
+    });
+
+    // 滑块绑定
+    document.getElementById("kSlider").addEventListener("input", (e) => {
+      state.K = Number(e.target.value); recalcAll();
+    });
+    document.getElementById("xSlider").addEventListener("input", (e) => {
+      state.X = Number(e.target.value); recalcAll();
+    });
+    document.getElementById("dtSlider").addEventListener("input", (e) => {
+      state.dt = Number(e.target.value); recalcAll();
+    });
+    document.getElementById("zSlider").addEventListener("input", (e) => {
+      state.zCh = Number(e.target.value); state.meshDirty = true; state.waterDirty = true;
+      document.getElementById("zVal").textContent = state.zCh.toFixed(1);
+    });
+    document.getElementById("alphaSlider").addEventListener("input", (e) => {
+      state.waterAlpha = Number(e.target.value) / 100;
+      document.getElementById("alphaVal").textContent = `${e.target.value}%`;
+    });
+
+    // 时间轴播放控制
+    const playBtn = document.getElementById("playBtn");
+    function setPlaying(flag) {
+      state.playing = flag;
+      playBtn.textContent = flag ? "暂停演进" : "播放演进";
+    }
+    playBtn.addEventListener("click", () => setPlaying(!state.playing));
+    document.getElementById("stepBackBtn").addEventListener("click", () => {
+      setPlaying(false);
+      state.curTime = Math.max(0, state.curTime - state.dt);
+      updateTimeUI(); draw2DHydro(); draw2DLoop();
+    });
+    document.getElementById("stepFwdBtn").addEventListener("click", () => {
+      setPlaying(false);
+      state.curTime = Math.min(T_MAX, state.curTime + state.dt);
+      updateTimeUI(); draw2DHydro(); draw2DLoop();
+    });
+    const SPEEDS = [0.5, 1.0, 2.0];
+    let spIdx = 1;
+    document.getElementById("speedBtn").addEventListener("click", (e) => {
+      spIdx = (spIdx + 1) % SPEEDS.length;
+      state.speed = SPEEDS[spIdx];
+      e.target.textContent = `${state.speed.toFixed(1)}x`;
+    });
+    document.getElementById("timeScrubber").addEventListener("input", (e) => {
+      setPlaying(false);
+      state.curTime = Number(e.target.value);
+      updateTimeUI(); draw2DHydro(); draw2DLoop();
+    });
+    document.getElementById("refX0Chk").addEventListener("change", (e) => {
+      state.showRefX0 = e.target.checked;
+      recalcAll();
+    });
+
+    // 2D 过程线点击/拖动切换时刻
+    let hydroDrag = false;
+    function pickHydroTime(evt) {
+      const rect = hydroCanvas.getBoundingClientRect();
+      const x = evt.clientX - rect.left;
+      const cw = rect.width - 42 - 12;
+      const t = Math.max(0, Math.min(T_MAX, ((x - 42) / Math.max(1, cw)) * T_MAX));
+      setPlaying(false);
+      state.curTime = t;
+      updateTimeUI(); draw2DHydro(); draw2DLoop();
+    }
+    hydroCanvas.addEventListener("pointerdown", (e) => { hydroDrag = true; pickHydroTime(e); });
+    window.addEventListener("pointermove", (e) => { if (hydroDrag) pickHydroTime(e); });
+    window.addEventListener("pointerup", () => { hydroDrag = false; });
+
+    // 面板折叠控制
+    const sidePanel = document.getElementById("sidePanel");
+    const bottomDock = document.getElementById("bottomDock");
+    const topBar = document.getElementById("topBar");
+    const openSideBtn = document.getElementById("openSideBtn");
+    const orbitHint = document.getElementById("orbitHint");
+
+    document.getElementById("closeSideBtn").addEventListener("click", () => {
+      sidePanel.classList.add("collapsed");
+      topBar.classList.add("full-width");
+      openSideBtn.classList.add("visible");
+    });
+    openSideBtn.addEventListener("click", () => {
+      sidePanel.classList.remove("collapsed");
+      topBar.classList.remove("full-width");
+      openSideBtn.classList.remove("visible");
+    });
+    document.getElementById("toggleBottomBtn").addEventListener("click", (e) => {
+      const col = bottomDock.classList.toggle("collapsed");
+      sidePanel.classList.toggle("bottom-collapsed", col);
+      orbitHint.classList.toggle("bottom-collapsed", col);
+      e.target.textContent = col ? "展开图表" : "收起图表";
+      setTimeout(() => { draw2DHydro(); draw2DLoop(); }, 220);
+    });
+
+    window.addEventListener("resize", () => {
+      draw2DHydro();
+      draw2DLoop();
+    });
+
+    initGL();
+  </script>
+</body>
+</html>
